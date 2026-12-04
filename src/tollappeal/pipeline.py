@@ -10,7 +10,7 @@ from tollappeal.db_store import TollAuditLedger
 from tollappeal.appeal_parser.service import AppealLaneLexiconService
 from tollappeal.lane_catalog.service import AppealLaneCatalogConflictError, AppealLaneCatalogService
 from tollappeal.policy_freeze_gate.service import AppealLaneRestrictionService
-from tollappeal.entry_recall.service import AppealLaneRecallService
+from tollappeal.entry_recall.service import AppealLaneRecallService, tol_grant_allows_cross_province
 from tollappeal.srm_telemetry.service import AppealLaneTelemetryService
 from tollappeal.experiment_router.service import AppealLaneRankerService
 from tollappeal.guardrail_ledger.service import AppealLaneAuditService, AppealLaneStaleReceiptError
@@ -73,11 +73,14 @@ class AppealRouterPipeline:
                 at,
                 user_id,
             )
+            tol_grant = self.tol_restriction.get_tol_grant(user_id)
+            cross_authorized = tol_grant_allows_cross_province(tol_grant, at)
             recall_res = self.tol_recall.retrieve_tol_candidates(
                 parsed,
                 items,
                 visibility,
                 zone,
+                tol_cross_authorized=cross_authorized,
             )
             bundle = self.tol_telemetry.resolve_tol_bundle(items, at)
             plan = self.tol_ranker.rank_tol_candidates(

@@ -3,17 +3,27 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from tollappeal.appeal_parser.contracts import AppealLaneParsedQuery, AppealLaneTermRule
 from tollappeal.appeal_parser.cargo_lexicon import (
+    tol_build_cargo_interpretations,
     tol_build_equivalence_classes,
     tol_detect_rule_overlaps,
     tol_merge_dialog_context,
     tol_rewrite_with_spans,
     tol_select_best_rules,
+    tol_select_rules_by_cargo_class,
 )
+
+
+def tol_ensure_lexicon_cargo_column(tol_conn: sqlite3.Connection) -> None:
+    """为旧库幂等补齐规则货类列（SQLite 不支持 ADD COLUMN IF NOT EXISTS，按 pragma 探测）。"""
+    tol_cols = {row[1] for row in tol_conn.execute("PRAGMA table_info(tol_lexicon_rules)").fetchall()}
+    if "tol_cargo_class" not in tol_cols:
+        tol_conn.execute("ALTER TABLE tol_lexicon_rules ADD COLUMN tol_cargo_class TEXT NOT NULL DEFAULT ''")
 
 
 class AppealLaneLexiconService:
     def __init__(self, tol_conn: sqlite3.Connection) -> None:
         self._tol_conn = tol_conn
+        tol_ensure_lexicon_cargo_column(self._tol_conn)
 
     def current_tol_lex_gen(self) -> int:
         tol_row = self._tol_conn.execute(
@@ -24,7 +34,7 @@ class AppealLaneLexiconService:
 
     def list_tol_rules(self) -> List[AppealLaneTermRule]:
         tol_rows = self._tol_conn.execute(
-            "SELECT tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end "
+            "SELECT tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end, tol_cargo_class "
             "FROM tol_lexicon_rules ORDER BY tol_rule_prio DESC, tol_rule_id ASC"
         ).fetchall()
         return [
@@ -36,6 +46,7 @@ class AppealLaneLexiconService:
                 tol_equiv_grp=r[4],
                 tol_eff_start=r[5],
                 tol_eff_end=r[6],
+                tol_cargo_class=r[7] or "",
             )
             for r in tol_rows
         ]
@@ -52,16 +63,18 @@ class AppealLaneLexiconService:
         tol_ee = str(tol_payload.get("eff_end", "2027-01-01T00:00:00Z")).strip()
         if tol_ee <= tol_es:
             raise ValueError("TOL_INVALID_EFFECTIVE_WINDOW")
+        tol_cls = str(tol_payload.get("cargo_class", "")).strip().lower()
         with self._tol_conn:
             self._tol_conn.execute(
                 "INSERT INTO tol_lexicon_rules "
-                "(tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                "(tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end, tol_cargo_class) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(tol_rule_id) DO UPDATE SET "
                 "tol_alias_src=excluded.tol_alias_src, tol_canon_dst=excluded.tol_canon_dst, "
                 "tol_rule_prio=excluded.tol_rule_prio, tol_equiv_grp=excluded.tol_equiv_grp, "
-                "tol_eff_start=excluded.tol_eff_start, tol_eff_end=excluded.tol_eff_end",
-                (tol_rid, tol_src, tol_dst, tol_prio, tol_grp, tol_es, tol_ee),
+                "tol_eff_start=excluded.tol_eff_start, tol_eff_end=excluded.tol_eff_end, "
+                "tol_cargo_class=excluded.tol_cargo_class",
+                (tol_rid, tol_src, tol_dst, tol_prio, tol_grp, tol_es, tol_ee, tol_cls),
             )
             self._tol_conn.execute(
                 "UPDATE tol_edition_ledger SET tol_generation = tol_generation + 1, tol_updated_at = ? WHERE tol_domain_slot = ?",
@@ -84,6 +97,7 @@ class AppealLaneLexiconService:
     ) -> AppealLaneParsedQuery:
         tol_rules = self.list_tol_rules()
         tol_amap = tol_select_best_rules(tol_rules, tol_at)
+        tol_class_map = tol_select_rules_by_cargo_class(tol_rules, tol_at)
         tol_ntxt, tol_rtxt, tol_sp, tol_exp = tol_rewrite_with_spans(appeal_query, tol_amap)
         tol_carry = tol_merge_dialog_context(tol_exp, list(tol_history or ()))
         for tol_ct in tol_carry:
@@ -91,6 +105,8 @@ class AppealLaneLexiconService:
                 tol_exp.append(tol_ct)
         tol_eq = tol_build_equivalence_classes(tol_rules)
         tol_ovs = tol_detect_rule_overlaps(tol_rules)
+        # 仅保留查询文本实际命中的规则释义；无命中时为空，由召回层退化为通用单组。
+        tol_interp = tol_build_cargo_interpretations(appeal_query, tol_class_map)
         return AppealLaneParsedQuery(
             appeal_query=appeal_query,
             tol_norm_query=tol_ntxt,
@@ -101,4 +117,5 @@ class AppealLaneLexiconService:
             tol_equiv_map=tol_eq,
             tol_overlaps=tuple(tol_ovs),
             tol_carryover=tol_carry,
+            tol_interpretations=tuple(tol_interp),
         )

@@ -69,8 +69,8 @@ def load_tol_baseline_seed(
         for rule in payload.get("lexicon", []):
             conn.execute(
                 "INSERT OR REPLACE INTO tol_lexicon_rules "
-                "(tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "(tol_rule_id, tol_alias_src, tol_canon_dst, tol_rule_prio, tol_equiv_grp, tol_eff_start, tol_eff_end, tol_cargo_class) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     str(rule["rule_id"]),
                     str(rule["source"]),
@@ -79,6 +79,7 @@ def load_tol_baseline_seed(
                     str(rule.get("equiv_group", "")),
                     str(rule.get("eff_start", "2026-01-01T00:00:00Z")),
                     str(rule.get("eff_end", "2027-01-01T00:00:00Z")),
+                    str(rule.get("cargo_class", "")),
                 ),
             )
 

@@ -9,6 +9,7 @@
       "canonical": "鲜活水产绿通查验复核",
       "priority": 25,
       "equiv_group": "toll-aqua",
+      "cargo_class": "green",
       "eff_start": "2026-01-01T00:00:00Z",
       "eff_end": "2027-01-01T00:00:00Z"
     },
@@ -18,6 +19,7 @@
       "canonical": "普通普货计重申诉",
       "priority": 4,
       "equiv_group": "toll-plain",
+      "cargo_class": "general",
       "eff_start": "2026-01-01T00:00:00Z",
       "eff_end": "2027-01-01T00:00:00Z"
     },
@@ -27,6 +29,7 @@
       "canonical": "多品类果蔬混装绿通复核",
       "priority": 18,
       "equiv_group": "toll-veg",
+      "cargo_class": "green",
       "eff_start": "2026-01-01T00:00:00Z",
       "eff_end": "2027-01-01T00:00:00Z"
     }
@@ -50,7 +53,12 @@
       "arm": "control",
       "layer": "green_entry",
       "window_start": "2026-01-01T00:00:00Z",
-      "window_end": "2027-06-01T00:00:00Z"
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "green",
+        "cross_province": false,
+        "fallback_only": false
+      }
     },
     {
       "item_id": "TOL-1102",
@@ -70,7 +78,12 @@
       "arm": "treatment",
       "layer": "green_entry",
       "window_start": "2026-01-01T00:00:00Z",
-      "window_end": "2027-06-01T00:00:00Z"
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "green",
+        "cross_province": false,
+        "fallback_only": false
+      }
     },
     {
       "item_id": "TOL-1103",
@@ -89,7 +102,12 @@
       "arm": "control",
       "layer": "green_entry",
       "window_start": "2026-01-01T00:00:00Z",
-      "window_end": "2027-06-01T00:00:00Z"
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "green",
+        "cross_province": false,
+        "fallback_only": false
+      }
     },
     {
       "item_id": "TOL-1104",
@@ -107,7 +125,12 @@
       "arm": "treatment",
       "layer": "green_entry",
       "window_start": "2026-01-01T00:00:00Z",
-      "window_end": "2027-06-01T00:00:00Z"
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "green",
+        "cross_province": false,
+        "fallback_only": false
+      }
     },
     {
       "item_id": "TOL-1105",
@@ -126,7 +149,61 @@
       "arm": "treatment",
       "layer": "green_entry",
       "window_start": "2026-01-01T00:00:00Z",
-      "window_end": "2027-06-01T00:00:00Z"
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "green",
+        "cross_province": true,
+        "fallback_only": false
+      }
+    },
+    {
+      "item_id": "TOL-2201",
+      "title": "普通普货计重申诉 计重磅单复核入口",
+      "zone": "华东主线",
+      "code": "GEN-WEIGH-A",
+      "tags": [
+        "普通普货计重申诉",
+        "计重",
+        "对照组"
+      ],
+      "base_metric": 160.0,
+      "base_score": 0.83,
+      "exposure_pos": 2,
+      "is_new": false,
+      "arm": "control",
+      "layer": "general_entry",
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "general",
+        "cross_province": false,
+        "fallback_only": false
+      }
+    },
+    {
+      "item_id": "TOL-2202",
+      "title": "普通普货计重申诉 邻省兜底受理入口",
+      "zone": "华中主线",
+      "code": "GEN-WEIGH-B",
+      "tags": [
+        "普通普货计重申诉",
+        "跨省",
+        "兜底",
+        "实验组"
+      ],
+      "base_metric": 240.0,
+      "base_score": 0.78,
+      "exposure_pos": 5,
+      "is_new": true,
+      "arm": "treatment",
+      "layer": "general_entry",
+      "window_start": "2026-01-01T00:00:00Z",
+      "window_end": "2027-06-01T00:00:00Z",
+      "extra_meta": {
+        "cargo_class": "general",
+        "cross_province": true,
+        "fallback_only": true
+      }
     }
   ],
   "restrictions": [
@@ -136,6 +213,28 @@
       "win_start": "2026-01-01T00:00:00Z",
       "win_end": "2027-01-01T00:00:00Z",
       "suspended": true
+    }
+  ],
+  "grants": [
+    {
+      "user_id": "auditor-cross",
+      "tenant": "default",
+      "role": "cross_province_reviewer",
+      "win_start": "2026-01-01T00:00:00Z",
+      "win_end": "2027-01-01T00:00:00Z",
+      "revoked": false,
+      "scopes": [
+        "cross_province"
+      ]
+    },
+    {
+      "user_id": "auditor-local",
+      "tenant": "default",
+      "role": "local_reviewer",
+      "win_start": "2026-01-01T00:00:00Z",
+      "win_end": "2027-01-01T00:00:00Z",
+      "revoked": false,
+      "scopes": []
     }
   ],
   "telemetry": [

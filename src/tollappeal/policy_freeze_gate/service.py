@@ -69,9 +69,19 @@ class AppealLaneRestrictionService:
         tol_rev = bool(tol_payload.get("revoked", False))
         if not tol_uid or tol_we <= tol_ws:
             raise ValueError("TOL_INVALID_GRANT")
+        tol_raw_scopes = tol_payload.get("scopes", [])
+        tol_scopes = tuple(sorted({str(s).strip() for s in tol_raw_scopes if str(s).strip()})) if isinstance(tol_raw_scopes, list) else ()
         tol_k = f"tol_grant:{tol_uid}"
         tol_doc = json.dumps(
-            {"user_id": tol_uid, "tenant": tol_ten, "role": tol_rol, "win_start": tol_ws, "win_end": tol_we, "revoked": tol_rev},
+            {
+                "user_id": tol_uid,
+                "tenant": tol_ten,
+                "role": tol_rol,
+                "win_start": tol_ws,
+                "win_end": tol_we,
+                "revoked": tol_rev,
+                "scopes": list(tol_scopes),
+            },
             ensure_ascii=False,
         )
         with self._tol_conn:
@@ -84,7 +94,7 @@ class AppealLaneRestrictionService:
                 "UPDATE tol_edition_ledger SET tol_generation = tol_generation + 1, tol_updated_at = ? WHERE tol_domain_slot = ?",
                 (tol_at, "restriction"),
             )
-        return {"user_id": tol_uid, "revoked": tol_rev, "restriction_generation": self.current_tol_rest_gen()}
+        return {"user_id": tol_uid, "revoked": tol_rev, "scopes": list(tol_scopes), "restriction_generation": self.current_tol_rest_gen()}
 
     def get_tol_grant(self, tol_uid: Optional[str]) -> Optional[AppealLaneAccessGrant]:
         if not tol_uid:
@@ -96,6 +106,7 @@ class AppealLaneRestrictionService:
         if tol_row is None:
             return None
         tol_d = json.loads(tol_row[0])
+        tol_scopes = tuple(sorted({str(s) for s in tol_d.get("scopes", []) if str(s)}))
         return AppealLaneAccessGrant(
             tol_user_id=str(tol_d["user_id"]),
             tol_tenant=str(tol_d["tenant"]),
@@ -103,6 +114,7 @@ class AppealLaneRestrictionService:
             tol_win_start=str(tol_d["win_start"]),
             tol_win_end=str(tol_d["win_end"]),
             tol_revoked=bool(tol_d["revoked"]),
+            tol_scopes=tol_scopes,
         )
 
     def evaluate_tol_items(

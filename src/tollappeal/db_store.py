@@ -37,7 +37,8 @@ def _build_tol_schema_statements() -> Tuple[str, ...]:
             tol_rule_prio INTEGER NOT NULL,
             tol_equiv_grp TEXT NOT NULL,
             tol_eff_start TEXT NOT NULL,
-            tol_eff_end TEXT NOT NULL
+            tol_eff_end TEXT NOT NULL,
+            tol_cargo_class TEXT NOT NULL DEFAULT ''
         )
         """,
         """
@@ -145,6 +146,12 @@ class TollAuditLedger:
         with self._tol_conn:
             for ddl_sql in _build_tol_schema_statements():
                 self._tol_conn.execute(ddl_sql)
+            # 旧版本数据库幂等补齐规则货类列。
+            tol_lex_cols = {row[1] for row in self._tol_conn.execute("PRAGMA table_info(tol_lexicon_rules)").fetchall()}
+            if "tol_cargo_class" not in tol_lex_cols:
+                self._tol_conn.execute(
+                    "ALTER TABLE tol_lexicon_rules ADD COLUMN tol_cargo_class TEXT NOT NULL DEFAULT ''"
+                )
             for slot_name in TOL_EDITION_SLOTS:
                 self._tol_conn.execute(
                     "INSERT OR IGNORE INTO tol_edition_ledger (tol_domain_slot, tol_generation, tol_updated_at) VALUES (?, ?, ?)",

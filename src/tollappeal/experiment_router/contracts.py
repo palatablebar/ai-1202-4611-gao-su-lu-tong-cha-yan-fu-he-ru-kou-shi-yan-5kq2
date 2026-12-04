@@ -19,6 +19,9 @@ class AppealLaneRankedEntry:
     tol_qstart: int = -1
     tol_qend: int = -1
     tol_members: Tuple[str, ...] = field(default_factory=tuple)
+    tol_cargo_class: str = ""
+    tol_cross_province: bool = False
+    tol_relax_tier: int = 0
 
     def serialize_tol_entry(self) -> Dict[str, Any]:
         tol_out: Dict[str, Any] = {
@@ -35,6 +38,10 @@ class AppealLaneRankedEntry:
             },
             "decision_reason": self.tol_dec_reason,
             "ood_rejected": self.tol_ood,
+            "cargo_class": self.tol_cargo_class,
+            "cross_province": self.tol_cross_province,
+            "relaxation_tier": self.tol_relax_tier,
+            "downgrade_labels": _tol_entry_labels(self),
         }
         if self.tol_exp_arm:
             tol_out["assigned_arm"] = self.tol_exp_arm
@@ -47,6 +54,15 @@ class AppealLaneRankedEntry:
         if self.tol_members:
             tol_out["cluster_members"] = list(self.tol_members)
         return tol_out
+
+
+def _tol_entry_labels(entry: "AppealLaneRankedEntry") -> list[str]:
+    tol_labels = []
+    if entry.tol_cross_province:
+        tol_labels.append("cross_province")
+    if entry.tol_relax_tier > 0:
+        tol_labels.append(f"tier{entry.tol_relax_tier}_relaxed")
+    return tol_labels
 
 
 @dataclass(frozen=True)

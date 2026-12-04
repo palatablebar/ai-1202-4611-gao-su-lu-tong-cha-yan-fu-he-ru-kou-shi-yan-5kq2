@@ -46,7 +46,12 @@ def tol_select_entries(
     for tol_idx, tol_hit in enumerate(tol_pool[:tol_limit]):
         lane_entry = tol_imap[tol_hit.lane_id]
         tol_sig = tol_smap[tol_hit.lane_id]
-        tol_rsn = "TOL_BREAKER_CONTROL_FALLBACK" if tol_tripped else f"TOL_ROUTED_{tol_eff_arm.upper()}"
+        if tol_tripped:
+            tol_rsn = "TOL_BREAKER_CONTROL_FALLBACK"
+        elif tol_hit.tol_tier > 0 and tol_hit.tol_cross_province:
+            tol_rsn = f"TOL_CROSS_PROVINCE_TIER{tol_hit.tol_tier}_RELAXED_{tol_eff_arm.upper()}"
+        else:
+            tol_rsn = f"TOL_ROUTED_{tol_eff_arm.upper()}"
         tol_res.append(
             AppealLaneRankedEntry(
                 lane_id=lane_entry.lane_id,
@@ -59,6 +64,9 @@ def tol_select_entries(
                 tol_fb_reason=tol_sig.tol_fb_reason,
                 tol_dec_reason=tol_rsn,
                 tol_exp_arm=tol_eff_arm,
+                tol_cargo_class=tol_hit.tol_cargo_class,
+                tol_cross_province=tol_hit.tol_cross_province,
+                tol_relax_tier=tol_hit.tol_tier,
             )
         )
     tol_res.sort(key=lambda e: (-e.tol_score, e.lane_id))

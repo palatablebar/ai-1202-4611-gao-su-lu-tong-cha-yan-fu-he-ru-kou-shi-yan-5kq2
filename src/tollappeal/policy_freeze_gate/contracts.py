@@ -28,6 +28,7 @@ class AppealLaneAccessGrant:
     tol_win_start: str
     tol_win_end: str
     tol_revoked: bool
+    tol_scopes: Tuple[str, ...] = field(default_factory=tuple)
 
     def serialize_tol_grant(self) -> Dict[str, Any]:
         return {
@@ -37,6 +38,7 @@ class AppealLaneAccessGrant:
             "win_start": self.tol_win_start,
             "win_end": self.tol_win_end,
             "revoked": self.tol_revoked,
+            "scopes": list(self.tol_scopes),
         }
 
 

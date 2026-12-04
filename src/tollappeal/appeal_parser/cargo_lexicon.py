@@ -3,12 +3,89 @@ import unicodedata
 from typing import Dict, List, Sequence, Tuple
 
 from tollappeal.appeal_parser.contracts import (
+    AppealLaneCargoInterpretation,
     AppealLaneOverlapWarning,
     AppealLaneTermRule,
     AppealLaneTokenSpan,
 )
 
 _TOL_TOKEN_RE = re.compile(r"[0-9a-zA-Z\u4e00-\u9fff][0-9a-zA-Z\u4e00-\u9fff._/-]*")
+
+_TOL_GREEN_HINTS = ("\u7eff\u901a", "\u9c9c\u6d3b", "\u6c34\u4ea7", "\u679c\u852c", "\u519c\u4ea7\u54c1", "\u852c\u679c")
+_TOL_GENERAL_HINTS = ("\u666e\u8d27", "\u8ba1\u91cd", "\u666e\u901a", "\u4e00\u822c\u8d27\u8fd0")
+_TOL_CARGO_CLASSES = ("green", "general")
+
+
+def tol_rule_cargo_class(tol_rule: AppealLaneTermRule) -> str:
+    """\u89e3\u6790\u89c4\u5219\u6240\u5c5e\u8d27\u7c7b\uff1a\u4f18\u5148\u89c4\u5219\u663e\u5f0f\u6807\u6ce8\uff0c\u7f3a\u5931\u65f6\u6309\u89c4\u8303\u8bcd/\u7b49\u4ef7\u7ec4\u7ebf\u7d22\u515c\u5e95\u3002"""
+    tol_explicit = (tol_rule.tol_cargo_class or "").strip().lower()
+    if tol_explicit in _TOL_CARGO_CLASSES:
+        return tol_explicit
+    tol_blob = f"{tol_rule.tol_canon_dst} {tol_rule.tol_equiv_grp}"
+    if any(tol_h in tol_blob for tol_h in _TOL_GREEN_HINTS):
+        return "green"
+    if any(tol_h in tol_blob for tol_h in _TOL_GENERAL_HINTS):
+        return "general"
+    return "general"
+
+
+def tol_build_cargo_interpretations(
+    appeal_query: str,
+    tol_class_map: Dict[str, Dict[str, AppealLaneTermRule]],
+) -> List[AppealLaneCargoInterpretation]:
+    """\u540c\u4e00\u4fd7\u79f0\u53ef\u80fd\u540c\u65f6\u6620\u5c04\u7eff\u901a\u4e0e\u666e\u8d27\uff1b\u6309\uff08\u4fd7\u79f0, \u8d27\u7c7b\uff09\u4fdd\u7559\u5404\u81ea\u72ec\u7acb\u91ca\u4e49\uff0c\u7edd\u4e0d\u5e76\u7ec4\u3002"""
+    if not tol_class_map:
+        return []
+    tol_cspans, tol_norm_txt, _ = tol_project_nfkc_offsets(appeal_query)
+    if not tol_norm_txt.strip():
+        return []
+    tol_hits: List[Tuple[str, AppealLaneTermRule]] = []
+    for tol_m in _TOL_TOKEN_RE.finditer(tol_norm_txt):
+        tol_ns, tol_ne = tol_m.start(), tol_m.end()
+        if tol_ns >= len(tol_cspans) or tol_ne - 1 >= len(tol_cspans):
+            continue
+        tol_os = tol_cspans[tol_ns][0]
+        tol_oe = tol_cspans[tol_ne - 1][1]
+        tol_surface = appeal_query[tol_os:tol_oe]
+        tol_tn = tol_m.group(0)
+        tol_hit_rules: List[AppealLaneTermRule] = []
+        if tol_tn in tol_class_map:
+            tol_hit_rules.extend(tol_class_map[tol_tn].values())
+        else:
+            for tol_sk in sorted(tol_class_map, key=lambda k: (-len(k), k)):
+                if tol_sk in tol_tn:
+                    tol_hit_rules.extend(tol_class_map[tol_sk].values())
+        for tol_rule in tol_hit_rules:
+            tol_hits.append((tol_surface, tol_rule))
+
+    tol_out: List[AppealLaneCargoInterpretation] = []
+    tol_seen = set()
+    for tol_surface, tol_rule in tol_hits:
+        _, tol_cn, _ = tol_project_nfkc_offsets(tol_rule.tol_canon_dst)
+        tol_canon = tol_cn.strip()
+        tol_class = tol_rule_cargo_class(tol_rule)
+        tol_key = (tol_surface, tol_class, tol_rule.tol_rule_id)
+        if tol_key in tol_seen:
+            continue
+        tol_seen.add(tol_key)
+        tol_terms: List[str] = []
+        tol_term_seen = set()
+        for tol_w in [*tol_canon.split(), tol_surface.lower().strip()]:
+            if tol_w and tol_w not in tol_term_seen:
+                tol_term_seen.add(tol_w)
+                tol_terms.append(tol_w)
+        tol_out.append(
+            AppealLaneCargoInterpretation(
+                tol_cargo_class=tol_class,
+                tol_surface=tol_surface,
+                tol_canonical=tol_canon,
+                tol_rule_id=tol_rule.tol_rule_id,
+                tol_equiv_grp=tol_rule.tol_equiv_grp,
+                tol_terms=tuple(tol_terms),
+            )
+        )
+    tol_out.sort(key=lambda ci: (ci.tol_surface, ci.tol_cargo_class, ci.tol_rule_id))
+    return tol_out
 
 
 def tol_project_nfkc_offsets(appeal_query: str) -> Tuple[List[Tuple[int, int]], str, List[str]]:
@@ -108,6 +185,29 @@ def tol_select_best_rules(tol_rules: Sequence[AppealLaneTermRule], tol_at: str) 
         tol_ranked = sorted(tol_cands, key=lambda r: (-r.tol_rule_prio, r.tol_rule_id))
         tol_chosen[tol_key] = tol_ranked[0]
     return tol_chosen
+
+
+def tol_select_rules_by_cargo_class(
+    tol_rules: Sequence[AppealLaneTermRule],
+    tol_at: str,
+) -> Dict[str, Dict[str, AppealLaneTermRule]]:
+    """同一俗称同时映射多个货类时，按（俗称, 货类）各保留优先级最高的一条，互不覆盖。"""
+    tol_buckets: Dict[str, Dict[str, List[AppealLaneTermRule]]] = {}
+    for tol_rule in tol_rules:
+        if tol_rule.tol_eff_start <= tol_at < tol_rule.tol_eff_end:
+            _, tol_ns, _ = tol_project_nfkc_offsets(tol_rule.tol_alias_src)
+            tol_key = tol_ns.strip()
+            if not tol_key:
+                continue
+            tol_cls = tol_rule_cargo_class(tol_rule)
+            tol_buckets.setdefault(tol_key, {}).setdefault(tol_cls, []).append(tol_rule)
+    return {
+        tol_key: {
+            tol_cls: sorted(tol_cands, key=lambda r: (-r.tol_rule_prio, r.tol_rule_id))[0]
+            for tol_cls, tol_cands in tol_cls_map.items()
+        }
+        for tol_key, tol_cls_map in tol_buckets.items()
+    }
 
 
 def tol_rewrite_with_spans(

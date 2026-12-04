@@ -32,3 +32,23 @@ docker compose down -v --remove-orphans
 - **409 冲突（目录发布或回滚失败）**：先请求 `GET /api/v1/editions` 获取最新 `catalog` 世代号，再填入 `expected_generation`。
 - **409 陈旧回执（反馈被拒）**：词典、目录、禁售约束或遥测读数之一发生过更新，需重新调用 `/api/v1/appeals` 获取新回执。
 - **SQLite 路径覆盖**：通过环境变量 `TOLLAPPEAL_DB_PATH` 或命令行 `--db` 指定独立数据文件路径。
+
+## 5. 货类分组与跨省放宽验收
+
+```bash
+# 双货类各自成组：green 与 general 分组同时返回、命中互不串组
+PYTHONPATH=src python3 -m tollappeal route-appeal \
+  --query "活鱼水车申诉 水产" --zone "华东主线"
+
+# 本省无入口且无跨省授权：跨省入口进入 blocked_cross_province，routed_entries 为空
+PYTHONPATH=src python3 -m tollappeal route-appeal \
+  --query "活鱼水车申诉" --zone "华北主线"
+
+# 持有效 cross_province 授权：召回跨省直通入口并标注 cross_province / tier1_relaxed
+PYTHONPATH=src python3 -m tollappeal route-appeal \
+  --query "活鱼水车申诉" --zone "华北主线" --user-id "auditor-cross"
+```
+
+- 授权通过 `POST /api/v1/grants` 写入，`scopes` 含 `cross_province` 且未撤销、处于有效窗内才允许放宽；窗口外或 `revoked=true` 一律按无有效权限拦截。
+- 兜底入口（`extra_meta.fallback_only=true`）始终出现在 `recall.fallback_excluded_from_experiment`，不会进入 `routed_entries`。
+

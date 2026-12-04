@@ -106,6 +106,23 @@ class TestAppealLaneLexicon(unittest.TestCase):
                 "2026-12-02T10:00:00Z",
             )
 
+    def test_same_surface_yields_distinct_cargo_interpretations(self) -> None:
+        """同一俗称“活鱼水车申诉”同时指向绿通与普货时，保留两条独立货类释义。"""
+        parsed = self.svc.parse_tol_request("活鱼水车申诉 水产", "2026-12-02T10:00:00Z")
+        interps = parsed.serialize_tol_query()["cargo_interpretations"]
+        classes = {ci["cargo_class"] for ci in interps}
+        self.assertEqual(classes, {"green", "general"})
+        rules = {ci["rule_id"] for ci in interps}
+        self.assertIn("T-01", rules)
+        self.assertIn("T-02", rules)
+        for ci in interps:
+            self.assertTrue(ci["match_terms"])
+        # 空白/域外查询不虚构释义。
+        blank = self.svc.parse_tol_request("   ", "2026-12-02T10:00:00Z")
+        self.assertEqual(blank.tol_interpretations, ())
+        ood = self.svc.parse_tol_request("危化品罐车超载豁免申请", "2026-12-02T10:00:00Z")
+        self.assertEqual(ood.tol_interpretations, ())
+
 
 if __name__ == "__main__":
     unittest.main()
